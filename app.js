@@ -1,0 +1,144 @@
+'use strict';
+const KEY='pfo.v0',$=s=>document.querySelector(s),dlg=$('#dlg');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const brl=n=>(n<0?'-':'')+'R$ '+Math.abs(n).toLocaleString('pt-BR',{minimumFractionDigits:n%1?2:0,maximumFractionDigits:2});
+const num=s=>{s=String(s||'').trim();return parseFloat(s.includes(',')?s.replace(/\./g,'').replace(',','.'):s)||0};
+const uid=()=>Math.random().toString(36).slice(2,9);
+const iso=d=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+const dim=(y,m)=>new Date(y,m+1,0).getDate();
+const ORIG=['Salário PJ','Freela','Outros'];
+
+// Valores iniciais são EXEMPLOS editáveis (Caixinhas > toque na caixinha)
+const seed=()=>({v:1,cycleDay:30,mei:{on:true,limit:0,dasDay:20},hints:{},incomes:[],expenses:[],adv:[],boxes:[
+ {id:'free',name:'Pode gastar',free:1,bal:0,r:{}},
+ {id:'tax',name:'Impostos do MEI',bal:0,r:{'Salário PJ':['fixed',120]}},
+ {id:'bills',name:'Contas fixas',bal:0,r:{'Salário PJ':['fixed',2400]}},
+ {id:'card',name:'Fatura do cartão',bal:0,r:{'Salário PJ':['fixed',1380]}},
+ {id:'emg',name:'Reserva de emergência',goal:3000,bal:0,r:{'Salário PJ':['percent',10],'Freela':['percent',40]}},
+ {id:'trip',name:'Viagem',goal:1800,bal:0,r:{'Salário PJ':['fixed',350],'Freela':['percent',30]}}]});
+let S;try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+S=S&&S.boxes?S:seed();
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){alert('Não consegui salvar neste aparelho.')}};
+const box=id=>S.boxes.find(b=>b.id===id);
+
+// "Seu mês": do dia configurado até o dia anterior do mês seguinte (meses curtos tratados)
+function cycle(){const t=new Date(),d0=new Date(t.getFullYear(),t.getMonth(),t.getDate());
+ let y=t.getFullYear(),m=t.getMonth(),st=new Date(y,m,Math.min(S.cycleDay,dim(y,m)));
+ if(st>d0){st=new Date(y,m-1,Math.min(S.cycleDay,dim(y,m-1)))}
+ y=st.getFullYear();m=st.getMonth()+1;
+ const nx=new Date(y,m,Math.min(S.cycleDay,dim(y,m))),en=new Date(nx.getFullYear(),nx.getMonth(),nx.getDate()-1);
+ return{st,en,s:iso(st),e:iso(en),days:Math.floor((d0-st)/864e5)}}
+function calc(){const c=cycle(),inc=S.incomes.filter(x=>x.date>=c.s&&x.date<=c.e),
+ ex=S.expenses.filter(x=>x.date>=c.s&&x.date<=c.e&&x.box==='free'&&!x.out),
+ alloc=inc.reduce((a,x)=>a+x.free,0),spent=ex.reduce((a,x)=>a+x.amt,0),wk=Math.min(4,Math.floor(c.days/7)+1);
+ return{c,inc,alloc,spent,wk,per:alloc/4,avail:alloc*wk/4-spent,held:alloc-alloc*wk/4}}
+function split(amt,o){let left=amt;const p={};
+ for(const b of S.boxes){const r=!b.free&&b.r[o];if(!r)continue;
+  const v=Math.min(Math.round((r[0]==='percent'?amt*r[1]/100:r[1])*100)/100,left);if(v>0){p[b.id]=v;left-=v}}
+ p.free=Math.round(left*100)/100;return p}
+
+const ruleText=b=>(Object.entries(b.r).map(([o,[m,v]])=>`${o}: ${m==='fixed'?brl(v):v+'%'}`).join(' · ')||(b.free?'Recebe o que sobra de cada entrada':'Sem regra ainda'))+(b.goal?` · meta ${brl(b.goal)}`:'');
+const boxRow=b=>{const g=b.goal,p=g?Math.min(100,Math.max(0,b.bal/g*100)):0;
+ return `<button class="card box" data-a="editBox" data-v="${b.id}"><span class="row"><b>${esc(b.name)}</b><span>${brl(b.free?Math.max(calc().avail,0):b.bal)}</span></span><span class="m">${esc(ruleText(b))}</span>${g?`<span class="bar"><i style="width:${p}%"></i></span>`:''}</button>`};
+
+function notes(){const n=[],d=new Date();
+ if(S.mei.on){const diff=S.mei.dasDay-d.getDate();if(diff>=0&&diff<=5)n.push(`O DAS vence dia ${S.mei.dasDay}. ${diff?`Faltam ${diff} dia${diff>1?'s':''}.`:'É hoje.'}`);
+  if(S.mei.limit>0){const y=String(d.getFullYear()),fat=S.incomes.filter(x=>x.mei&&x.date.startsWith(y)).reduce((a,x)=>a+x.amt,0),p=Math.round(fat/S.mei.limit*100);
+   n.push(`Limite do MEI: ${brl(fat)} de ${brl(S.mei.limit)} (${p}%).`+(p>=70?' Veja suas opções com seu contador.':''))}}
+ const a=S.adv.filter(x=>x.date>=cycle().s);
+ if(a.length)n.push(`Neste mês você adiantou ${a.length} ${a.length>1?'vezes':'vez'}, somando ${brl(a.reduce((s,x)=>s+x.amt,0))}. Quer rever os valores das caixinhas?`);
+ return n.map(t=>`<p class="card note">${esc(t)}</p>`).join('')}
+
+const V={
+ home(){const k=calc(),c=k.c,f=d=>d.toLocaleDateString('pt-BR',{day:'numeric',month:'short'}),
+  dest=S.boxes.filter(b=>!b.free).reduce((a,b)=>a+b.bal,0),tot=k.inc.reduce((a,x)=>a+x.amt,0);
+  return `<div><div class="m">Seu mês</div><h1>${f(c.st)} → ${f(c.en)}</h1></div>
+  <section class="hero"><div>Pode gastar esta semana</div><div class="big">${brl(Math.max(k.avail,0))}</div>
+  <div style="font-size:13px">${!k.alloc?'Registre sua primeira entrada para dividir o dinheiro.':k.avail<0?`Você já usou ${brl(-k.avail)} da próxima semana.`:`Libera a cada 7 dias. Ainda vai liberar: ${brl(k.held)}.`}</div></section>
+  <div class="card row"><div><div class="m">Já tem destino</div><b style="font-size:22px">${brl(dest)}</b></div><div class="m" style="text-align:right">de ${brl(tot)}<br>que entraram</div></div>
+  ${notes()}<div class="row"><b>Suas caixinhas</b><button class="link" data-a="tab" data-v="boxes">Ver todas</button></div>
+  ${S.boxes.filter(b=>!b.free).slice(0,4).map(boxRow).join('')}"
+  <button class="btn" data-a="newExp">Novo gasto</button><button class="btn s" data-a="newInc">Nova entrada</button>`},
+ boxes(){return `<div class="row"><h1>Caixinhas</h1><button class="btn" style="width:auto;min-height:44px" data-a="newBox">Nova</button></div>${S.boxes.map(boxRow).join('')}`},
+ hist(){const L=[...S.incomes.map(x=>({...x,t:'in'})),...S.expenses.map(x=>({...x,t:'ex'}))].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,40);
+  return `<h1>Histórico</h1>`+(L.length?L.map(x=>`<div class="card row"><div><b>${x.t==='in'?esc(x.orig):esc(x.note||'Gasto')}</b><div class="m">${x.date.split('-').reverse().slice(0,2).join('/')} · ${x.t==='in'?'Entrada':esc(box(x.box)?.name||'')+(x.card?' · cartão':'')+(x.out?' · fora do plano':'')}</div></div><div style="text-align:right"><b class="${x.t==='in'?'pos':''}">${x.t==='in'?'+':'-'}${brl(x.amt)}</b><br><button class="link" data-a="undo" data-v="${x.id}">Desfazer</button></div></div>`).join(''):'<p class="m">Nada por aqui ainda. Comece lançando uma entrada.</p>')},
+ set(){return `<h1>Ajustes</h1><form data-f="set" class="card col">
+  <label>Dia em que seu mês começa (dia em que você recebe)<input type="text" name="cd" inputmode="numeric" value="${S.cycleDay}"></label>
+  <label class="chip" style="flex-direction:row;gap:8px;align-items:center;color:var(--ink);font-size:15px"><input type="checkbox" name="mei" ${S.mei.on?'checked':''} style="position:static;opacity:1;width:24px;height:24px">Sou MEI (ativa DAS e limite)</label>
+  <label>Limite anual do MEI (confira o valor no Portal do Empreendedor)<input type="text" name="lim" inputmode="decimal" value="${S.mei.limit||''}"></label>
+  <label>Dia de vencimento do DAS<input type="text" name="das" inputmode="numeric" value="${S.mei.dasDay}"></label>
+  <button class="btn">Salvar</button></form>
+  <div class="card col"><b>Seus dados</b><p class="m">Ficam só neste aparelho. Você pode levar uma cópia ou apagar tudo em Ajustes.</p><button class="btn s" data-a="exp">Exportar meus dados</button><button class="btn s" data-a="wipe">Apagar todos os dados</button></div>`}
+};
+let tab='home';const TABS=[['home','Início'],['boxes','Caixinhas'],['hist','Histórico'],['set','Ajustes']];
+function render(){$('#nav').innerHTML=TABS.map(([i,l])=>`<button data-a="tab" data-v="${i}"${i===tab?' class="a" aria-current="page"':''}>${l}</button>`).join('');$('#app').innerHTML=V[tab]()}
+const open=h=>{dlg.innerHTML=h;if(!dlg.open)dlg.showModal()};
+const chips=(n,items,ck)=>`<div class="chips">${items.map(([v,l])=>`<label class="chip"><input type="radio" name="${n}" value="${esc(v)}"${v===ck?' checked':''}><span>${esc(l)}</span></label>`).join('')}</div>`;
+const cancel='<button type="button" class="btn s" data-a="close">Cancelar</button>';
+
+const act={
+ tab:el=>{tab=el.dataset.v;render();scrollTo(0,0)},close:()=>dlg.close(),
+ newInc(){open(`<form data-f="inc" id="f"><h2>Nova entrada</h2><label>Quanto entrou?<input type="text" class="big" name="amt" inputmode="decimal" placeholder="0,00" autocomplete="off" required></label>
+  <div class="m">De onde veio?</div>${chips('o',ORIG.map(o=>[o,o]),'Salário PJ')}
+  ${S.mei.on?'<label class="chip" style="flex-direction:row;gap:8px;align-items:center;color:var(--ink);font-size:15px"><input type="checkbox" name="mei" checked style="position:static;opacity:1;width:24px;height:24px">Dinheiro da empresa (conta para o limite do MEI)</label>':''}
+  <label>Dia<input type="text" name="d" value="${iso(new Date())}"></label>
+  <div class="card col"><b>Como vai ser dividido</b><div id="pv" class="col" style="gap:8px"></div><div class="m">Você muda os valores em Caixinhas.</div></div>
+  <button class="btn">Dividir o dinheiro</button>${cancel}</form>`);preview()},
+ newExp(){open(`<form data-f="exp" id="f"><h2>Novo gasto</h2><label>Valor e descrição (ex.: 45 mercado)<input type="text" class="big" name="q" autocomplete="off" required></label>
+  <div class="m">De qual caixinha?</div>${chips('b',S.boxes.map(b=>[b.id,b.name]),'free')}
+  <div class="m">Como pagou?</div>${chips('p',[['pix','Pix ou débito'],['card','Cartão']],'pix')}
+  <button class="btn">Lançar gasto</button>${cancel}</form>`)},
+ newBox(){const b={id:uid(),name:'Nova caixinha',bal:0,r:{}};S.boxes.push(b);save();act.editBox({dataset:{v:b.id}})},
+ editBox(el){const b=box(el.dataset.v),sel=(v,x)=>v===x?' selected':'';
+  open(`<form data-f="box" data-id="${b.id}"><h2>${esc(b.name)}</h2>${b.free?'<p class="m">Recebe o que sobra depois das outras caixinhas e libera por semana.</p>':
+  `<label>Nome<input type="text" name="n" value="${esc(b.name)}" required></label><label>Meta (opcional)<input type="text" name="g" inputmode="decimal" value="${b.goal||''}"></label>`+
+  ORIG.map((o,i)=>{const r=b.r[o]||['',''];return `<fieldset><legend>Quando entra: ${o}</legend><select name="m${i}" aria-label="Tipo"><option value="">Não recebe</option><option value="fixed"${sel(r[0],'fixed')}>Valor fixo</option><option value="percent"${sel(r[0],'percent')}>Porcentagem</option></select><input type="text" name="v${i}" inputmode="decimal" aria-label="Valor" value="${r[1]}"></fieldset>`}).join('')+'<button class="btn">Salvar</button>'}${cancel}</form>`)},
+ pick(el){const v=el.dataset.v,{e,k}=pend,over=e.amt-Math.max(k.avail,0);
+  if(v==='next')return commit(e,{adv:1},over);
+  if(v==='out')return commit(e,{out:1},over);
+  if(v==='no')return dlg.close();
+  open(`<form data-f="other"><h2>Tirar de qual caixinha?</h2>${chips('b',S.boxes.filter(b=>!b.free).map(b=>[b.id,`${b.name} (${brl(b.bal)})`]),'')}<button class="btn">Confirmar</button>${cancel}</form>`)},
+ undo(el){const id=el.dataset.v;let i=S.incomes.findIndex(x=>x.id===id);
+  if(i>=0){for(const[b,v]of Object.entries(S.incomes[i].parts))if(b!=='free'&&box(b))box(b).bal-=v;S.incomes.splice(i,1)}
+  else{i=S.expenses.findIndex(x=>x.id===id);if(i<0)return;const x=S.expenses[i];
+   if(!x.out){if(box(x.box)&&!box(x.box).free)box(x.box).bal+=x.amt;if(x.card&&x.box!=='card')box('card').bal-=x.amt}
+   S.expenses.splice(i,1);S.adv=S.adv.filter(a=>a.eid!==id)}
+  save();render()},
+ exp(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S,null,1)],{type:'application/json'}));a.download='pfo-dados.json';a.click()},
+ wipe(){if(confirm('Apagar todos os dados deste aparelho? Isso não pode ser desfeito.')){localStorage.removeItem(KEY);S=seed();render()}}
+};
+
+function addExpense(e){if(e.box==='free'){const k=calc();if(e.amt>k.avail)return warn(e,k)}commit(e)}
+function commit(e,x={},over=0){const r={id:uid(),date:iso(new Date()),...e,...x};S.expenses.push(r);
+ if(!r.out){const b=box(r.box);if(b&&!b.free)b.bal-=r.amt;if(r.card&&r.box!=='card')box('card').bal+=r.amt}
+ if(x.adv||x.out)S.adv.push({date:r.date,amt:over,eid:r.id});
+ const w=(r.note||'').split(/\s+/)[0].toLowerCase();if(w)S.hints[w]=r.box;
+ save();dlg.close();render()}
+function warn(e,k){pend={e,k};const av=Math.max(k.avail,0),over=e.amt-av,o=(v,t,d)=>`<button type="button" class="card opt" data-a="pick" data-v="${v}"><b>${t}</b><div class="m">${d}</div></button>`;
+ open(`<div class="col"><h2>Esse gasto passa do que está liberado nesta semana</h2><p class="m">Gasto: ${brl(e.amt)} · Liberado agora: ${brl(av)} · Faltam ${brl(over)}. O que você prefere?</p>
+ ${k.wk<4?o('next','Usar da próxima semana',`A próxima semana fica com ${brl(k.per-over)}.`):''}
+ ${o('other','Tirar de outra caixinha','Você escolhe qual. O saldo dela diminui.')}${o('out','Registrar fora do plano','Entra no histórico, sem ajuste automático.')}${o('no','Deixar para depois','Nada é lançado.')}</div>`)}
+function preview(){const f=$('#f'),p=split(num(f.amt.value),f.o.value);
+ $('#pv').innerHTML=S.boxes.filter(b=>p[b.id]).map(b=>`<div class="row"><span>${esc(b.name)}</span><b>${brl(p[b.id])}</b></div>`).join('')+`<div class="row tot"><b>Pode gastar</b><b>${brl(p.free)}</b></div>`}
+
+const forms={
+ inc(fd){const amt=num(fd.get('amt')),o=fd.get('o');if(amt<=0)return alert('Digite um valor maior que zero.');
+  const parts=split(amt,o);for(const[b,v]of Object.entries(parts))if(b!=='free')box(b).bal+=v;
+  S.incomes.push({id:uid(),date:fd.get('d')||iso(new Date()),amt,orig:o,mei:fd.get('mei')==='on',parts,free:parts.free});save();dlg.close();render()},
+ exp(fd){const m=/^\s*([\d.,]+)\s*(.*)$/.exec(fd.get('q')||'');if(!m||num(m[1])<=0)return alert('Comece pelo valor. Ex.: 45 mercado');
+  addExpense({amt:num(m[1]),note:m[2].trim(),box:fd.get('b'),card:fd.get('p')==='card'})},
+ other(fd){if(!fd.get('b'))return alert('Escolha uma caixinha.');addExpense_to(fd.get('b'))},
+ box(fd,f){const b=box(f.dataset.id);if(!b.free){b.name=fd.get('n').trim()||b.name;b.goal=num(fd.get('g'))||undefined;b.r={};
+  ORIG.forEach((o,i)=>{const m=fd.get('m'+i),v=num(fd.get('v'+i));if(m&&v>0)b.r[o]=[m,v]})}save();dlg.close();render()},
+ set(fd){const d=Math.round(num(fd.get('cd')));S.cycleDay=d>=1&&d<=31?d:S.cycleDay;S.mei.on=fd.get('mei')==='on';S.mei.limit=num(fd.get('lim'));
+  const das=Math.round(num(fd.get('das')));S.mei.dasDay=das>=1&&das<=31?das:S.mei.dasDay;save();render();alert('Salvo.')}
+};
+function addExpense_to(id){commit({...pend.e,box:id})}
+
+document.addEventListener('click',e=>{const t=e.target.closest('[data-a]');if(t&&act[t.dataset.a])act[t.dataset.a](t)});
+document.addEventListener('submit',e=>{const f=e.target;if(!f.dataset.f)return;e.preventDefault();forms[f.dataset.f](new FormData(f),f)});
+dlg.addEventListener('input',e=>{const f=e.target.form;if(!f)return;
+ if(f.dataset.f==='inc'){if(e.target.name==='o'&&f.mei)f.mei.checked=e.target.value==='Salário PJ';preview()}
+ if(f.dataset.f==='exp'&&e.target.name==='q'){const w=(/^\s*[\d.,]+\s*(\S+)/.exec(e.target.value)||[])[1],h=w&&S.hints[w.toLowerCase()],r=h&&f.querySelector(`input[name=b][value="${h}"]`);if(r)r.checked=true}});
+render();
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
