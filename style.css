@@ -31,3 +31,6 @@ input.big{font-size:32px;font-weight:700;min-height:64px}
 .opt{border:1px solid var(--ln);min-height:64px}.tot{border-top:1px solid #E3E6E3;padding-top:8px;color:var(--ac)}
 .pos{color:var(--ac)}
 @media (prefers-reduced-motion:no-preference){dialog[open]{animation:up .2s ease-out}@keyframes up{from{transform:translateY(24px);opacity:.6}}}
+
+/* Separação visual entre reservas e compromissos */
+.payable{border-left:4px solid #C88B43}
