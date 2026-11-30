@@ -72,6 +72,8 @@ let tab='home';const TABS=[['home','Início'],['reserve','Guardar'],['bills','Pa
 function render(){$('#nav').innerHTML=TABS.map(([i,l])=>`<button data-a="tab" data-v="${i}"${i===tab?' class="a" aria-current="page"':''}>${l}</button>`).join('');$('#app').innerHTML=V[tab]()}
 const open=h=>{dlg.innerHTML=h;if(!dlg.open)dlg.showModal()};
 const chips=(n,items,ck)=>`<div class="chips">${items.map(([v,l])=>`<label class="chip"><input type="radio" name="${n}" value="${esc(v)}"${v===ck?' checked':''}><span>${esc(l)}</span></label>`).join('')}</div>`;
+const incomeBasis=()=>{const c=cycle(),totals={};for(const o of ORIG)totals[o]=S.incomes.filter(x=>x.orig===o&&x.date>=c.s&&x.date<=c.e).reduce((a,x)=>a+x.amt,0);return totals};
+const goalSuggestion=goal=>{const totals=incomeBasis(),sum=Object.values(totals).reduce((a,x)=>a+x,0),monthly=goal/12;return{totals,sum,monthly,percent:sum>0?monthly/sum*100:0,parts:Object.fromEntries(ORIG.map(o=>[o,sum>0?monthly*totals[o]/sum:0]))}};
 const cancel='<button type="button" class="btn s" data-a="close">Cancelar</button>';
 
 const act={
@@ -87,9 +89,10 @@ const act={
   <div class="m">Como pagou?</div>${chips('p',[['pix','Pix ou débito'],['card','Cartão']],'pix')}
   <button class="btn">Lançar gasto</button>${cancel}</form>`)},
  newBox(){const b={id:uid(),name:'Nova caixinha',bal:0,r:{}};S.boxes.push(b);save();act.editBox({dataset:{v:b.id}})},
+applyGoal(el){const f=$('#dlg form'),g=num(f.querySelector('[name=g]').value),p=goalSuggestion(g);if(p.sum<=0)return alert('Registre uma entrada primeiro.');ORIG.forEach((o,i)=>{if(p.totals[o]>0){f.querySelector('[name=m'+i+']').value='percent';f.querySelector('[name=v'+i+']').value=(p.parts[o]/p.totals[o]*100).toFixed(2).replace('.',',')}});alert('Percentuais sugeridos preenchidos. Confira e salve.');},
  editBox(el){const b=box(el.dataset.v),sel=(v,x)=>v===x?' selected':'';
   open(`<form data-f="box" data-id="${b.id}"><h2>${esc(b.name)}</h2>${b.free?'<p class="m">Recebe o que sobra depois das outras caixinhas e libera por semana.</p>':
-  `<label>Nome<input type="text" name="n" value="${esc(b.name)}" required></label><label>Meta (opcional)<input type="text" name="g" inputmode="decimal" value="${b.goal||''}"></label>`+
+  `<label>Nome<input type="text" name="n" value="${esc(b.name)}" required></label><label>Meta (opcional)<input type="text" name="g" inputmode="decimal" value="${b.goal||''}" placeholder="Quanto quer guardar"></label><div id="goalAdvice" class="goal-advice" aria-live="polite"></div>`+
   ORIG.map((o,i)=>{const r=b.r[o]||['',''];return `<fieldset><legend>Quando entra: ${o}</legend><select name="m${i}" aria-label="Tipo"><option value="">Não recebe</option><option value="fixed"${sel(r[0],'fixed')}>Valor fixo</option><option value="percent"${sel(r[0],'percent')}>Porcentagem</option></select><input type="text" name="v${i}" inputmode="decimal" aria-label="Valor" value="${r[1]}"></fieldset>`}).join('')+'<button class="btn">Salvar</button>'}${cancel}</form>`)},
  pick(el){const v=el.dataset.v,{e,k}=pend,over=e.amt-Math.max(k.avail,0);
   if(v==='next')return commit(e,{adv:1},over);
@@ -137,6 +140,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-a]');if(t&
 document.addEventListener('submit',e=>{const f=e.target;if(!f.dataset.f)return;e.preventDefault();forms[f.dataset.f](new FormData(f),f)});
 dlg.addEventListener('input',e=>{const f=e.target.form;if(!f)return;
  if(f.dataset.f==='inc'){if(e.target.name==='o'&&f.mei)f.mei.checked=e.target.value==='Salário PJ';preview()}
+if(f.dataset.f==='box'&&e.target.name==='g'){const g=num(e.target.value),p=goalSuggestion(g),el=f.querySelector('#goalAdvice');if(el)el.innerHTML=g>0?(p.sum>0?'<b>Sugestão automática</b><div>Meta em 12 meses: '+brl(p.monthly)+' por mês ('+p.percent.toLocaleString('pt-BR',{maximumFractionDigits:1})+'% da renda registrada neste ciclo).</div><button type="button" class="btn s" data-a="applyGoal">Aplicar sugestão às regras</button><p class="m">Base: entradas registradas neste ciclo ('+brl(p.sum)+'). Você pode ajustar o prazo ou os percentuais.</p>':'<p class="m">Registre uma entrada para receber uma sugestão baseada na sua renda.</p>'):'Digite uma meta para calcular uma sugestão.'}
  if(f.dataset.f==='exp'&&e.target.name==='q'){const w=(/^\s*[\d.,]+\s*(\S+)/.exec(e.target.value)||[])[1],h=w&&S.hints[w.toLowerCase()],r=h&&f.querySelector(`input[name=b][value="${h}"]`);if(r)r.checked=true}});
 render();
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
