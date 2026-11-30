@@ -34,3 +34,38 @@ input.big{font-size:32px;font-weight:700;min-height:64px}
 
 /* Separação visual entre reservas e compromissos */
 .payable{border-left:4px solid #C88B43}
+
+/* PFO visual refresh */
+:root{--green-soft:#E4F1EA;--amber-soft:#F8EBDD}
+#app{gap:18px;padding:24px 18px 108px}
+.page-head{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.page-head h1{font-size:28px;letter-spacing:-.5px;margin-top:3px}
+.eyebrow{display:block;font-size:10px;letter-spacing:1.3px;font-weight:750;color:var(--mut)}
+.eyebrow.light{color:rgba(255,255,255,.78)}
+.home-hero,.reserve-hero,.bill-hero{padding:22px;border-radius:22px;box-shadow:0 8px 24px rgba(24,40,34,.06)}
+.hero p{font-size:13px;line-height:1.5;opacity:.9}
+.hero .big{font-size:38px;letter-spacing:-1px;margin:10px 0}
+.summary-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.summary-card{padding:16px;border-radius:18px;border:1px solid transparent;text-align:left;display:flex;flex-direction:column;gap:8px;min-width:0}
+.summary-card.saved{background:var(--green-soft);border-color:#D4E6DB;color:#174F3D}
+.summary-card.paid{background:var(--amber-soft);border-color:#EBD8C1;color:#754B20}
+.summary-icon{font-size:21px;font-weight:700}
+.summary-label{font-size:10px;letter-spacing:.7px;font-weight:750}
+.summary-card strong{font-size:20px;letter-spacing:-.5px}
+.summary-foot{font-size:11px;display:flex;justify-content:space-between;gap:6px}
+.home-section{display:flex;flex-direction:column;gap:10px}
+.section-head{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.section-head h2{font-size:18px}
+.section-head .eyebrow{margin-bottom:4px}
+.card.box{gap:7px;padding:17px;border:1px solid #E8ECE9;box-shadow:0 2px 7px rgba(22,35,30,.025)}
+.payable{border-left:4px solid #C88B43!important;background:#FFFEFC}
+.reserve-hero{background:#246B55}
+.bill-hero{background:#865B30}
+.new-mini{width:auto;min-height:46px;padding:0 16px}
+.action-stack{display:flex;flex-direction:column;gap:9px}
+.empty{padding:20px;color:var(--mut);text-align:center}
+.bills-hint{background:#F8EBDD;border-radius:12px;padding:12px;color:#754B20}
+#nav{padding:8px 3px env(safe-area-inset-bottom);box-shadow:0 -5px 20px rgba(20,35,30,.05);gap:0}
+#nav button{font-size:11px;min-height:58px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;max-width:none}
+#nav button.a{border-top:2px solid var(--ac)}
+@media(max-width:380px){.summary-card{padding:12px}.summary-card strong{font-size:17px}.hero .big{font-size:32px}}
