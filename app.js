@@ -39,8 +39,12 @@ function split(amt,o){let left=amt;const p={};
  p.free=Math.round(left*100)/100;return p}
 
 const ruleText=b=>(Object.entries(b.r).map(([o,[m,v]])=>`${o}: ${m==='fixed'?brl(v):v+'%'}`).join(' · ')||(b.free?'Recebe o que sobra de cada entrada':'Sem regra ainda'))+(b.goal?` · meta ${brl(b.goal)}`:'');
+const BILL_IDS=['tax','bills','card'];
+const isBill=b=>BILL_IDS.includes(b.id);
 const boxRow=b=>{const g=b.goal,p=g?Math.min(100,Math.max(0,b.bal/g*100)):0;
  return `<button class="card box" data-a="editBox" data-v="${b.id}"><span class="row"><b>${esc(b.name)}</b><span>${brl(b.free?Math.max(calc().avail,0):b.bal)}</span></span><span class="m">${esc(ruleText(b))}</span>${g?`<span class="bar"><i style="width:${p}%"></i></span>`:''}</button>`};
+const billRow=b=>`<button class="card box payable" data-a="editBox" data-v="${b.id}"><span class="row"><b>${esc(b.name)}</b><span>${brl(b.bal)}</span></span><span class="m">${esc(ruleText(b))}</span><span class="m">Valor separado para esta conta</span></button>`;
+
 
 function notes(){const n=[],d=new Date();
  if(S.mei.on){const diff=S.mei.dasDay-d.getDate();if(diff>=0&&diff<=5)n.push(`O DAS vence dia ${S.mei.dasDay}. ${diff?`Faltam ${diff} dia${diff>1?'s':''}.`:'É hoje.'}`);
@@ -52,26 +56,32 @@ function notes(){const n=[],d=new Date();
 
 const V={
  home(){const k=calc(),c=k.c,f=d=>d.toLocaleDateString('pt-BR',{day:'numeric',month:'short'}),
-  dest=S.boxes.filter(b=>!b.free).reduce((a,b)=>a+b.bal,0),tot=k.inc.reduce((a,x)=>a+x.amt,0);
+  dest=S.boxes.filter(b=>!b.free&&!isBill(b)).reduce((a,b)=>a+b.bal,0),tot=k.inc.reduce((a,x)=>a+x.amt,0),
+  bills=S.boxes.filter(isBill).reduce((a,b)=>a+b.bal,0);
   return `<div><div class="m">Seu mês</div><h1>${f(c.st)} → ${f(c.en)}</h1></div>
-  <section class="hero"><div>Pode gastar esta semana</div><div class="big">${brl(Math.max(k.avail,0))}</div>
+  <section class="hero"><div>Disponível para gastar nesta semana</div><div class="big">${brl(Math.max(k.avail,0))}</div>
   <div style="font-size:13px">${!k.alloc?'Registre sua primeira entrada para dividir o dinheiro.':k.avail<0?`Você já usou ${brl(-k.avail)} da próxima semana.`:`Libera a cada 7 dias. Ainda vai liberar: ${brl(k.held)}.`}</div></section>
-  <div class="card row"><div><div class="m">Já tem destino</div><b style="font-size:22px">${brl(dest)}</b></div><div class="m" style="text-align:right">de ${brl(tot)}<br>que entraram</div></div>
-  ${notes()}<div class="row"><b>Suas caixinhas</b><button class="link" data-a="tab" data-v="boxes">Ver todas</button></div>
-  ${S.boxes.filter(b=>!b.free).slice(0,4).map(boxRow).join('')}"
-  <button class="btn" data-a="newExp">Novo gasto</button><button class="btn s" data-a="newInc">Nova entrada</button>`},
- boxes(){return `<div class="row"><h1>Caixinhas</h1><button class="btn" style="width:auto;min-height:44px" data-a="newBox">Nova</button></div>${S.boxes.map(boxRow).join('')}`},
+  <div class="card row"><div><div class="m">Guardado em reservas</div><b style="font-size:22px">${brl(dest)}</b></div><button class="link" data-a="tab" data-v="reserve">Ver reservas</button></div>
+  <div class="card row"><div><div class="m">Separado para contas</div><b style="font-size:22px">${brl(bills)}</b></div><button class="link" data-a="tab" data-v="bills">Ver contas</button></div>
+  ${notes()}<div class="row"><b>Reservas</b><button class="link" data-a="tab" data-v="reserve">Ver todas</button></div>
+  ${S.boxes.filter(b=>!b.free&&!isBill(b)).slice(0,4).map(boxRow).join('')}
+  <button class="btn" data-a="newExp">Registrar gasto</button><button class="btn s" data-a="newInc">Nova entrada</button>`},
+ reserve(){return `<div class="row"><div><h1>Reservas</h1><div class="m">Dinheiro que você está guardando para objetivos.</div></div><button class="btn" style="width:auto;min-height:44px" data-a="newBox">Nova</button></div>
+ ${S.boxes.filter(b=>!b.free&&!isBill(b)).map(boxRow).join('')||'<p class="m">Ainda não há reservas. Crie uma para começar a guardar.</p>'}`},
+ bills(){const b=S.boxes.filter(isBill);return `<h1>Contas e pagamentos</h1><p class="m">Dinheiro reservado para pagar compromissos, não para objetivos de longo prazo.</p>${b.map(billRow).join('')||'<p class="m">Nenhuma conta cadastrada.</p>'}`},
+ boxes(){return V.reserve()},
  hist(){const L=[...S.incomes.map(x=>({...x,t:'in'})),...S.expenses.map(x=>({...x,t:'ex'}))].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,40);
   return `<h1>Histórico</h1>`+(L.length?L.map(x=>`<div class="card row"><div><b>${x.t==='in'?esc(x.orig):esc(x.note||'Gasto')}</b><div class="m">${x.date.split('-').reverse().slice(0,2).join('/')} · ${x.t==='in'?'Entrada':esc(box(x.box)?.name||'')+(x.card?' · cartão':'')+(x.out?' · fora do plano':'')}</div></div><div style="text-align:right"><b class="${x.t==='in'?'pos':''}">${x.t==='in'?'+':'-'}${brl(x.amt)}</b><br><button class="link" data-a="undo" data-v="${x.id}">Desfazer</button></div></div>`).join(''):'<p class="m">Nada por aqui ainda. Comece lançando uma entrada.</p>')},
  set(){return `<h1>Ajustes</h1><form data-f="set" class="card col">
   <label>Dia em que seu mês começa (dia em que você recebe)<input type="text" name="cd" inputmode="numeric" value="${S.cycleDay}"></label>
   <label class="chip" style="flex-direction:row;gap:8px;align-items:center;color:var(--ink);font-size:15px"><input type="checkbox" name="mei" ${S.mei.on?'checked':''} style="position:static;opacity:1;width:24px;height:24px">Sou MEI (ativa DAS e limite)</label>
-  <label>Limite anual do MEI (confira o valor no Portal do Empreendedor)<input type="text" name="lim" inputmode="decimal" value="${S.mei.limit||''}"></label>
+  <label>Limite anual do MEI<input type="text" name="lim" inputmode="decimal" value="${S.mei.limit||''}"></label>
   <label>Dia de vencimento do DAS<input type="text" name="das" inputmode="numeric" value="${S.mei.dasDay}"></label>
   <button class="btn">Salvar</button></form>
   <div class="card col"><b>Seus dados</b><p class="m">Ficam só neste aparelho. Você pode levar uma cópia ou apagar tudo em Ajustes.</p><button class="btn s" data-a="exp">Exportar meus dados</button><button class="btn s" data-a="wipe">Apagar todos os dados</button></div>`}
+
 };
-let tab='home';const TABS=[['home','Início'],['boxes','Caixinhas'],['hist','Histórico'],['set','Ajustes']];
+let tab='home';const TABS=[['home','Início'],['reserve','Guardar'],['bills','Pagar'],['hist','Histórico'],['set','Ajustes']];
 function render(){$('#nav').innerHTML=TABS.map(([i,l])=>`<button data-a="tab" data-v="${i}"${i===tab?' class="a" aria-current="page"':''}>${l}</button>`).join('');$('#app').innerHTML=V[tab]()}
 const open=h=>{dlg.innerHTML=h;if(!dlg.open)dlg.showModal()};
 const chips=(n,items,ck)=>`<div class="chips">${items.map(([v,l])=>`<label class="chip"><input type="radio" name="${n}" value="${esc(v)}"${v===ck?' checked':''}><span>${esc(l)}</span></label>`).join('')}</div>`;
@@ -86,7 +96,7 @@ const act={
   <div class="card col"><b>Como vai ser dividido</b><div id="pv" class="col" style="gap:8px"></div><div class="m">Você muda os valores em Caixinhas.</div></div>
   <button class="btn">Dividir o dinheiro</button>${cancel}</form>`);preview()},
  newExp(){open(`<form data-f="exp" id="f"><h2>Novo gasto</h2><label>Valor e descrição (ex.: 45 mercado)<input type="text" class="big" name="q" autocomplete="off" required></label>
-  <div class="m">De qual caixinha?</div>${chips('b',S.boxes.map(b=>[b.id,b.name]),'free')}
+  <div class="m">De qual caixinha?</div>${chips('b',S.boxes.filter(b=>b.free||!isBill(b)).map(b=>[b.id,b.name]),'free')}
   <div class="m">Como pagou?</div>${chips('p',[['pix','Pix ou débito'],['card','Cartão']],'pix')}
   <button class="btn">Lançar gasto</button>${cancel}</form>`)},
  newBox(){const b={id:uid(),name:'Nova caixinha',bal:0,r:{}};S.boxes.push(b);save();act.editBox({dataset:{v:b.id}})},
